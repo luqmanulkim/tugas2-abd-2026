@@ -1,9 +1,9 @@
 # Identitas Kelompok
 
-Nama Kelompok: [Nama Kelompok]
+Nama Kelompok: [HaMaDi]
 
 | No | Nama Lengkap | NIM | Akun GitHub |
 |:--:|--------------|-----|-------------|
-| 1 | NamaDepan NamaBelakang | 200510370311000 | @username1 |
-| 2 | NamaDepan NamaBelakang | 200510370311000 | @username2 |
-| 3 | NamaDepan NamaBelakang | 200510370311000 | @username3 |
+| 1 | Luqmanul Hakim | 202310370311141 | luqmanulkim |
+| 2 | Marcellio Maulana Cholik | 202310370311152 | Onsiive |
+| 3 | Dino Ibnu Zein | 202310370311107 | youbefiL |
