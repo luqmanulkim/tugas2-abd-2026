@@ -153,3 +153,21 @@ def deteksi_anomali_iqr_polars(
     return df.with_columns(
         ((pl.col(col_name) < lower_bound) | (pl.col(col_name) > upper_bound)).alias("is_outlier")
     )
+
+
+# Backend Online Retail II. Import di bagian akhir menjaga kompatibilitas fungsi
+# template di atas sambil menyediakan API analitik yang dipakai dashboard baru.
+from src.sales_queries import (  # noqa: E402,F401
+    REQUIRED_COLUMNS,
+    SalesFilters,
+    query_country_sales,
+    query_data_quality,
+    query_filter_options,
+    query_kpi,
+    query_sales_trend,
+    query_top_customers,
+    query_top_products,
+    query_transaction_details,
+    register_parquet_view,
+    validate_schema,
+)
