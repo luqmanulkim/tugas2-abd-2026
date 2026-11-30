@@ -7,6 +7,7 @@ from src.sales_queries import (
     SalesFilters,
     query_country_sales,
     query_data_quality,
+    query_filter_options,
     query_kpi,
     query_sales_trend,
     query_top_customers,
@@ -63,6 +64,12 @@ def test_quality_includes_invalid_and_cancelled_rows(con):
     assert quality["cancelled_rows"] == 1
     assert quality["missing_customer_id"] == 1
     assert quality["invalid_price_rows"] == 1
+
+
+def test_filter_options_include_product_labels(con):
+    options = query_filter_options(con)
+    assert options["countries"] == ["France", "UK"]
+    assert {product["stock_code"] for product in options["products"]} == {"A", "B", "C"}
 
 
 def test_validation_rejects_bad_schema_and_inputs(con):

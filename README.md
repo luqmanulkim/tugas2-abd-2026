@@ -106,6 +106,19 @@ streamlit run app.py
 ```
 Akses dashboard di browser melalui: `http://localhost:8501`
 
+### Dataset yang Digunakan Dashboard
+
+Letakkan Parquet hasil preprocessing di `data/processed/online_retail_clean.parquet`, atau tetapkan variabel lingkungan `DATA_PATH` ke lokasi file tersebut. File harus memiliki kolom `invoice`, `stock_code`, `description`, `quantity`, `invoice_date`, `price`, `customer_id`, dan `country`.
+
+Jika Parquet produksi belum tersedia, aplikasi otomatis membuat **data demo sintetis** di direktori temporary. Fallback ini memungkinkan prototype UI dan interaksi Phase 3 dipreview tanpa memasukkan dataset besar ke Git. Untuk deployment HuggingFace Spaces, sediakan Parquet di image/container atau konfigurasi `DATA_PATH` pada Space.
+
+### Fitur Dashboard Phase 3
+
+- Sidebar filter rentang tanggal, negara, produk, status transaksi, agregasi tren, dan batas tampilan data.
+- KPI total pendapatan, jumlah transaksi, unit terjual, dan average order value.
+- Visualisasi Plotly untuk tren pendapatan, performa produk, distribusi transaksi, kontribusi negara, dan pelanggan bernilai tinggi.
+- Tabel detail transaksi, indikator kualitas data, tombol refresh cache, serta unduhan CSV hasil filter.
+
 ### 2. Menjalankan di Lingkungan Docker
 ```bash
 docker build -t bigdata-dashboard .

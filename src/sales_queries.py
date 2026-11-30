@@ -64,10 +64,10 @@ def _where(filters: SalesFilters | None) -> tuple[str, list[Any]]:
         raise ValueError(f"Status tidak valid: {f.status!r}")
     clauses, params = [], []
     if f.start_date is not None:
-        clauses.append("t.invoice_date >= ?")
+        clauses.append("t.invoice_date >= CAST(? AS TIMESTAMP)")
         params.append(f.start_date)
     if f.end_date is not None:
-        clauses.append("t.invoice_date < CAST(? AS DATE) + INTERVAL 1 DAY")
+        clauses.append("t.invoice_date < CAST(? AS TIMESTAMP) + INTERVAL 1 DAY")
         params.append(f.end_date)
     if f.countries:
         clauses.append(f"t.country IN ({', '.join('?' for _ in f.countries)})")
@@ -182,4 +182,18 @@ def query_filter_options(con: duckdb.DuckDBPyConnection, table_name: str = "tran
     table = _id(table_name)
     min_date, max_date = con.execute(f"SELECT MIN(invoice_date)::DATE, MAX(invoice_date)::DATE FROM {table}").fetchone()
     countries = [x[0] for x in con.execute(f"SELECT DISTINCT country FROM {table} WHERE country IS NOT NULL ORDER BY country").fetchall()]
-    return {"min_date": min_date, "max_date": max_date, "countries": countries}
+    product_rows = con.execute(f"""
+        SELECT stock_code, COALESCE(NULLIF(MAX(description), ''), stock_code) AS description
+        FROM {table}
+        WHERE stock_code IS NOT NULL
+        GROUP BY stock_code
+        ORDER BY COUNT(*) DESC, stock_code
+        LIMIT 500
+    """).fetchall()
+    products = [{"stock_code": row[0], "description": row[1]} for row in product_rows]
+    return {
+        "min_date": min_date,
+        "max_date": max_date,
+        "countries": countries,
+        "products": products,
+    }
