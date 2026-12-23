@@ -1,4 +1,4 @@
-"""Dashboard interaktif penjualan Online Retail II untuk Phase 3."""
+"""Kios Piksel | Analitik penjualan Online Retail II, tim HaMaDi."""
 
 from __future__ import annotations
 
@@ -6,21 +6,25 @@ import os
 from pathlib import Path
 from typing import Any
 
-import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 
 from src.cached_queries import cached_dashboard_queries, cached_filter_options
 from src.demo_data import get_demo_parquet_path
-
-
-st.set_page_config(
-    page_title="E-Commerce Sales Analytics",
-    page_icon="📊",
-    layout="wide",
-    initial_sidebar_state="expanded",
+from src.kios_charts import render_country_customers, render_overview, render_products
+from src.kios_ui import (
+    TITLE,
+    apply_style,
+    filter_title,
+    footer,
+    icon,
+    masthead,
+    number,
+    scorecards,
+    section,
+    stats,
 )
 
+st.set_page_config(page_title=TITLE, page_icon="🏪", layout="wide", initial_sidebar_state="auto")
 
 STATUS_OPTIONS = {
     "Penjualan valid": "valid",
@@ -29,348 +33,189 @@ STATUS_OPTIONS = {
     "Retur": "return",
     "Data tidak valid": "invalid",
 }
-PERIOD_OPTIONS = {
-    "Harian": "day",
-    "Mingguan": "week",
-    "Bulanan": "month",
-    "Kuartalan": "quarter",
-}
+PERIOD_OPTIONS = {"Harian": "day", "Mingguan": "week", "Bulanan": "month", "Kuartalan": "quarter"}
 
 
-def resolve_data_source() -> tuple[Path, str]:
-    """Pilih data produksi bila tersedia atau gunakan data demo lokal."""
-    project_root = Path(__file__).resolve().parent
-    configured_path = os.getenv("DATA_PATH")
-    candidates = [
-        Path(configured_path).expanduser() if configured_path else None,
-        project_root / "data" / "processed" / "online_retail_clean.parquet",
-        project_root / "data" / "processed" / "online_retail.parquet",
-    ]
-    candidates.extend(sorted((project_root / "data" / "processed").glob("*.parquet")))
-
-    for candidate in candidates:
-        if candidate and candidate.is_file():
-            return candidate.resolve(), "Dataset Parquet"
-
-    return get_demo_parquet_path(), "Data demo bawaan"
+def resolve_data_source() -> tuple[Path, bool]:
+    """Utamakan DATA_PATH dan data produksi sebelum membuat data demo lokal."""
+    folder = Path(__file__).resolve().parent / "data" / "processed"
+    configured = os.getenv("DATA_PATH")
+    choices = [Path(configured).expanduser()] if configured else []
+    choices += [folder / "online_retail_clean.parquet", folder / "online_retail.parquet"]
+    for candidate in [*choices, *sorted(folder.glob("*.parquet"))]:
+        if candidate.is_file():
+            return candidate.resolve(), False
+    return get_demo_parquet_path(), True
 
 
-def data_version(path: Path) -> str:
-    """Buat cache key yang berubah ketika Parquet diperbarui."""
-    stat = path.stat()
-    return f"{path}:{stat.st_mtime_ns}:{stat.st_size}"
+def reset_filters(first, last) -> None:
+    """Perbarui nilai widget di browser dan di sesi Streamlit secara bersamaan."""
+    st.session_state.update(
+        {
+            "dates": (first, last),
+            "countries": [],
+            "products": [],
+            "status": "Penjualan valid",
+            "period": "Bulanan",
+            "limit": 10,
+            "rows": 500,
+        }
+    )
 
 
-def currency(value: float | int | None) -> str:
-    return f"£{(value or 0):,.2f}"
+def reload_data() -> None:
+    cached_filter_options.clear()
+    cached_dashboard_queries.clear()
 
 
-def number(value: float | int | None) -> str:
-    return f"{(value or 0):,.0f}"
+def filters(options: dict[str, Any]) -> dict[str, Any]:
+    filter_title()
+    dates = st.date_input(
+        "Rentang tanggal",
+        value=(options["min_date"], options["max_date"]),
+        min_value=options["min_date"],
+        max_value=options["max_date"],
+        format="DD/MM/YYYY",
+        key="dates",
+    )
+    countries = st.multiselect(
+        "Negara", options["countries"], placeholder="Semua negara", key="countries"
+    )
+    products = {p["stock_code"]: f"{p['stock_code']} — {p['description']}" for p in options["products"]}
+    selected = st.multiselect(
+        "Produk", list(products), format_func=products.get, placeholder="Semua produk", key="products"
+    )
+    status = st.selectbox("Status transaksi", list(STATUS_OPTIONS), key="status")
+    st.html('<div class="display-heading">Tampilan</div>')
+    period = st.selectbox("Interval grafik", list(PERIOD_OPTIONS), index=2, key="period")
+    limit = st.slider("Batas peringkat", 5, 25, 10, key="limit")
+    rows = st.select_slider("Baris tabel transaksi", [100, 250, 500, 1_000], value=500, key="rows")
+    st.button(
+        "Atur ulang filter",
+        icon=":material/restart_alt:",
+        type="primary",
+        key="reset",
+        on_click=reset_filters,
+        args=(options["min_date"], options["max_date"]),
+        width="stretch",
+    )
+    st.button(
+        "Muat ulang data", icon=":material/refresh:", key="reload", on_click=reload_data, width="stretch"
+    )
+    st.html(f'<div class="lives" aria-hidden="true">{icon("heart") * 3}</div>')
+    if not isinstance(dates, (list, tuple)) or len(dates) != 2:
+        st.caption("Pilih tanggal awal dan tanggal akhir.")
+        return {}
+    return dict(
+        start_date=dates[0],
+        end_date=dates[1],
+        countries=tuple(countries),
+        products=tuple(selected),
+        status=STATUS_OPTIONS[status],
+        period=PERIOD_OPTIONS[period],
+        product_limit=limit,
+        country_limit=limit,
+        customer_limit=limit,
+        detail_limit=rows,
+    )
 
 
-def frame_to_pandas(frame: Any):
-    return frame.to_pandas()
-
-
-def display_empty_chart(message: str) -> None:
-    st.info(message, icon="ℹ️")
-
-
-def render_overview(trend: Any) -> None:
-    st.subheader("Perkembangan pendapatan")
-    if trend.is_empty():
-        display_empty_chart("Belum ada transaksi yang sesuai dengan filter.")
-        return
-
-    chart_data = frame_to_pandas(trend)
-    figure = go.Figure()
-    figure.add_trace(
-        go.Scatter(
-            x=chart_data["period"],
-            y=chart_data["revenue"],
-            mode="lines+markers",
-            name="Pendapatan",
-            line={"color": "#2563eb", "width": 3},
-            fill="tozeroy",
-            fillcolor="rgba(37, 99, 235, 0.12)",
-            hovertemplate="%{x|%d %b %Y}<br>Pendapatan: £%{y:,.2f}<extra></extra>",
+def render_details(quality: Any, details: Any) -> None:
+    q = quality.row(0, named=True)
+    with st.container(key="panel_quality"):
+        section("Kualitas data", "book")
+        stats(
+            [
+                (label, number(q[field]))
+                for label, field in [
+                    ("Total baris", "total_rows"),
+                    ("ID pelanggan kosong", "missing_customer_id"),
+                    ("Pembatalan", "cancelled_rows"),
+                    ("Retur", "return_rows"),
+                    ("Harga tidak valid", "invalid_price_rows"),
+                ]
+            ]
         )
-    )
-    figure.add_trace(
-        go.Bar(
-            x=chart_data["period"],
-            y=chart_data["transactions"],
-            name="Transaksi",
-            yaxis="y2",
-            marker_color="#10b981",
-            opacity=0.55,
-            hovertemplate="%{x|%d %b %Y}<br>Transaksi: %{y:,}<extra></extra>",
+        st.caption(
+            "Pemeriksaan mencakup semua status transaksi sesuai tanggal, negara, dan produk yang dipilih."
         )
-    )
-    figure.update_layout(
-        template="plotly_white",
-        hovermode="x unified",
-        margin={"l": 0, "r": 0, "t": 20, "b": 0},
-        legend={"orientation": "h", "y": 1.12},
-        yaxis={"title": "Pendapatan (GBP)", "tickprefix": "£"},
-        yaxis2={"title": "Transaksi", "overlaying": "y", "side": "right"},
-        xaxis={"rangeslider": {"visible": True}},
-    )
-    st.plotly_chart(figure, width="stretch")
-
-    latest = chart_data.iloc[-1]
-    growth = latest["revenue_growth_pct"]
-    growth_text = "—" if growth is None or growth != growth else f"{growth:+.2f}%"
-    metric_a, metric_b, metric_c = st.columns(3)
-    metric_a.metric("Pendapatan periode terakhir", currency(latest["revenue"]))
-    metric_b.metric("Pertumbuhan pendapatan", growth_text)
-    metric_c.metric("Unit pada periode terakhir", number(latest["units_sold"]))
-
-
-def render_products(products: Any, details: Any) -> None:
-    left, right = st.columns((1.15, 0.85), gap="large")
-    with left:
-        st.subheader("Produk dengan pendapatan tertinggi")
-        if products.is_empty():
-            display_empty_chart("Tidak ada data produk untuk ditampilkan.")
-        else:
-            chart_data = frame_to_pandas(products).sort_values("revenue")
-            chart_data["product"] = (
-                chart_data["stock_code"].astype(str) + " — " + chart_data["description"].astype(str)
-            )
-            figure = px.bar(
-                chart_data,
-                x="revenue",
-                y="product",
-                orientation="h",
-                color="revenue",
-                color_continuous_scale="Blues",
-                labels={"revenue": "Pendapatan (GBP)", "product": "Produk"},
-                hover_data={"units_sold": ":,", "transactions": ":,"},
-            )
-            figure.update_layout(
-                template="plotly_white",
-                coloraxis_showscale=False,
-                margin={"l": 0, "r": 0, "t": 20, "b": 0},
-                xaxis_tickprefix="£",
-            )
-            st.plotly_chart(figure, width="stretch")
-
-    with right:
-        st.subheader("Distribusi nilai baris transaksi")
+    with st.container(key="panel_details"):
+        section("Detail transaksi", "receipt")
         if details.is_empty():
-            display_empty_chart("Tidak ada transaksi untuk dianalisis.")
-        else:
-            chart_data = frame_to_pandas(details)
-            country_count = chart_data["country"].nunique()
-            color_column = "country" if country_count <= 8 else None
-            figure = px.box(
-                chart_data,
-                x="country",
-                y="sales",
-                color=color_column,
-                points=False,
-                labels={"country": "Negara", "sales": "Nilai transaksi (GBP)"},
-            )
-            figure.update_layout(
-                template="plotly_white",
-                showlegend=False,
-                margin={"l": 0, "r": 0, "t": 20, "b": 0},
-                yaxis_tickprefix="£",
-            )
-            st.plotly_chart(figure, width="stretch")
-
-
-def render_country_customers(countries: Any, customers: Any) -> None:
-    left, right = st.columns(2, gap="large")
-    with left:
-        st.subheader("Kontribusi pendapatan per negara")
-        if countries.is_empty():
-            display_empty_chart("Tidak ada data negara untuk ditampilkan.")
-        else:
-            chart_data = frame_to_pandas(countries).sort_values("revenue")
-            figure = px.bar(
-                chart_data,
-                x="revenue",
-                y="country",
-                orientation="h",
-                text="revenue_share_pct",
-                color="revenue_share_pct",
-                color_continuous_scale="Teal",
-                labels={"revenue": "Pendapatan (GBP)", "country": "Negara"},
-                hover_data={"transactions": ":,", "units_sold": ":,"},
-            )
-            figure.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
-            figure.update_layout(
-                template="plotly_white",
-                coloraxis_showscale=False,
-                margin={"l": 0, "r": 20, "t": 20, "b": 0},
-                xaxis_tickprefix="£",
-            )
-            st.plotly_chart(figure, width="stretch")
-
-    with right:
-        st.subheader("Pelanggan bernilai tinggi")
-        if customers.is_empty():
-            display_empty_chart("Tidak ada pelanggan dengan ID yang tersedia.")
-        else:
-            chart_data = frame_to_pandas(customers)
-            figure = px.scatter(
-                chart_data,
-                x="transactions",
-                y="revenue",
-                size="units_bought",
-                color="country",
-                hover_name="customer_id",
-                size_max=42,
-                labels={"transactions": "Jumlah transaksi", "revenue": "Pendapatan (GBP)"},
-                hover_data={"units_bought": ":,", "last_purchase": True},
-            )
-            figure.update_layout(
-                template="plotly_white",
-                legend_title="Negara",
-                margin={"l": 0, "r": 0, "t": 20, "b": 0},
-                yaxis_tickprefix="£",
-            )
-            st.plotly_chart(figure, width="stretch")
-
-
-def render_quality_and_details(quality: Any, details: Any) -> None:
-    st.subheader("Kualitas data pada ruang lingkup filter")
-    quality_row = quality.row(0, named=True)
-    metrics = st.columns(5)
-    metrics[0].metric("Total baris", number(quality_row["total_rows"]))
-    metrics[1].metric("Customer ID kosong", number(quality_row["missing_customer_id"]))
-    metrics[2].metric("Pembatalan", number(quality_row["cancelled_rows"]))
-    metrics[3].metric("Retur", number(quality_row["return_rows"]))
-    metrics[4].metric("Harga tidak valid", number(quality_row["invalid_price_rows"]))
-
-    st.subheader("Detail transaksi")
-    st.caption("Tabel dibatasi sesuai pilihan jumlah baris di sidebar agar dashboard tetap responsif.")
-    details_table = details.to_pandas()
-    st.dataframe(details_table, width="stretch", hide_index=True)
-    st.download_button(
-        "Unduh transaksi terfilter (CSV)",
-        data=details.write_csv().encode("utf-8"),
-        file_name="transaksi_terfilter.csv",
-        mime="text/csv",
-    )
+            st.caption("Tidak ada transaksi yang sesuai dengan filter.")
+            return
+        st.dataframe(
+            details.to_pandas(),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "invoice": "Faktur",
+                "stock_code": "Kode",
+                "description": "Produk",
+                "quantity": "Unit",
+                "invoice_date": "Waktu transaksi",
+                "country": "Negara",
+                "price": st.column_config.NumberColumn("Harga", format="£%.2f"),
+                "sales": st.column_config.NumberColumn("Nilai", format="£%.2f"),
+                "customer_id": "ID pelanggan",
+            },
+        )
+        st.caption(
+            f"Tabel dan CSV memuat {number(details.height)} baris terbaru sesuai filter dan batas baris."
+        )
+        st.download_button(
+            "Unduh transaksi (CSV)",
+            data=details.write_csv().encode("utf-8"),
+            file_name="transaksi_terfilter.csv",
+            mime="text/csv",
+            icon=":material/download:",
+        )
 
 
 def main() -> None:
-    st.markdown(
-        """
-        <style>
-        .block-container {padding-top: 2rem; padding-bottom: 2rem;}
-        [data-testid="stMetricValue"] {font-size: 1.65rem;}
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    parquet_path, source_label = resolve_data_source()
-    version = data_version(parquet_path)
-
+    apply_style()
     try:
-        options = cached_filter_options(str(parquet_path), version)
+        path, demo = resolve_data_source()
+        info = path.stat()
+        version = f"{path}:{info.st_mtime_ns}:{info.st_size}"
+        options = cached_filter_options(str(path), version)
     except Exception as error:
-        st.error(f"Dataset tidak dapat dibaca: {error}")
+        st.error(f"Dataset tidak dapat dibaca. {error}")
         st.info(
-            "Pastikan Parquet memiliki kolom invoice, stock_code, description, quantity, "
-            "invoice_date, price, customer_id, dan country."
+            "Periksa kolom invoice, stock_code, description, quantity, invoice_date, price, customer_id, dan country."
         )
-        st.stop()
-
-    st.title("📊 E-Commerce Sales Analytics")
-    st.caption(
-        "Eksplorasi transaksi Online Retail II dengan DuckDB, Polars, Streamlit, dan Plotly."
-    )
-
+        return
+    if not options["min_date"] or not options["max_date"]:
+        st.info("Data belum memiliki tanggal transaksi yang dapat ditampilkan.")
+        return
     with st.sidebar:
-        st.header("Filter analisis")
-        st.caption(f"Sumber aktif: **{source_label}**")
-        selected_dates = st.date_input(
-            "Rentang tanggal",
-            value=(options["min_date"], options["max_date"]),
-            min_value=options["min_date"],
-            max_value=options["max_date"],
-        )
-        if isinstance(selected_dates, tuple) and len(selected_dates) == 2:
-            start_date, end_date = selected_dates
-        else:
-            start_date = end_date = selected_dates
+        params = filters(options)
+    if not params:
+        st.info("Lengkapi rentang tanggal pada filter untuk menampilkan penjualan.")
+        return
 
-        selected_countries = st.multiselect(
-            "Negara",
-            options=options["countries"],
-            placeholder="Kosongkan untuk semua negara",
-        )
-        product_labels = {
-            product["stock_code"]: f"{product['stock_code']} — {product['description']}"
-            for product in options["products"]
-        }
-        selected_products = st.multiselect(
-            "Produk",
-            options=list(product_labels),
-            format_func=product_labels.get,
-            placeholder="Kosongkan untuk semua produk",
-        )
-        selected_status_label = st.selectbox("Status transaksi", options=list(STATUS_OPTIONS))
-        selected_period_label = st.selectbox("Agregasi tren", options=list(PERIOD_OPTIONS), index=2)
-        top_limit = st.slider("Jumlah entitas pada grafik", min_value=5, max_value=25, value=10)
-        detail_limit = st.select_slider("Baris tabel transaksi", options=[100, 250, 500, 1_000], value=500)
-        if st.button("Muat ulang data", width="stretch"):
-            cached_filter_options.clear()
-            cached_dashboard_queries.clear()
-            st.rerun()
-
+    start, end = params["start_date"], params["end_date"]
+    masthead(demo, start, end)
     try:
-        dashboard = cached_dashboard_queries(
-            str(parquet_path),
-            start_date=start_date,
-            end_date=end_date,
-            countries=tuple(selected_countries),
-            products=tuple(selected_products),
-            status=STATUS_OPTIONS[selected_status_label],
-            period=PERIOD_OPTIONS[selected_period_label],
-            product_limit=top_limit,
-            country_limit=top_limit,
-            customer_limit=top_limit,
-            detail_limit=detail_limit,
-            data_version=version,
-        )
+        data = cached_dashboard_queries(str(path), **params, data_version=version)
     except Exception as error:
-        st.error(f"Kueri dashboard gagal dijalankan: {error}")
-        st.stop()
+        st.error(f"Kueri dashboard gagal dijalankan. {error}")
+        return
 
-    kpi = dashboard["kpi"].row(0, named=True)
-    kpi_columns = st.columns(4)
-    kpi_columns[0].metric("Total pendapatan", currency(kpi["total_revenue"]))
-    kpi_columns[1].metric("Total transaksi", number(kpi["total_transactions"]))
-    kpi_columns[2].metric("Total unit terjual", number(kpi["total_units"]))
-    kpi_columns[3].metric("Average order value", currency(kpi["average_order_value"]))
-    st.caption(
-        f"{number(kpi['total_customers'])} pelanggan teridentifikasi · "
-        f"{number(kpi['total_products'])} produk · Pembaruan cache maksimal setiap 15 menit."
+    kpi = data["kpi"].row(0, named=True)
+    scorecards(kpi, params["status"] == "valid")
+    overview, products, country, details = st.tabs(
+        ["Ringkasan", "Produk", "Negara & pelanggan", "Detail transaksi"]
     )
-
-    tab_overview, tab_products, tab_country, tab_details = st.tabs(
-        [
-            "📈 Ringkasan penjualan",
-            "📦 Performa produk",
-            "🌍 Negara & pelanggan",
-            "🔎 Detail & kualitas data",
-        ]
-    )
-    with tab_overview:
-        render_overview(dashboard["trend"])
-    with tab_products:
-        render_products(dashboard["products"], dashboard["details"])
-    with tab_country:
-        render_country_customers(dashboard["countries"], dashboard["customers"])
-    with tab_details:
-        render_quality_and_details(dashboard["quality"], dashboard["details"])
+    with overview:
+        render_overview(data, params["period"], st.session_state.period, start, end)
+    with products:
+        render_products(data["products"], data["details"])
+    with country:
+        render_country_customers(data["countries"], data["customers"])
+    with details:
+        render_details(data["quality"], data["details"])
+    footer(kpi, st.session_state.status, demo)
 
 
 if __name__ == "__main__":

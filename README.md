@@ -1,18 +1,46 @@
 ---
-title: Dashboard Analitik Big Data
-emoji: 📊
-colorFrom: blue
-colorTo: green
+title: Kios Piksel — Dashboard Penjualan Online Retail II
+emoji: 🏪
+colorFrom: yellow
+colorTo: red
 sdk: docker
 app_port: 8501
 pinned: false
 ---
 
-> **Catatan:** Blok YAML di atas adalah konfigurasi HuggingFace Spaces (Docker, port 8501). Biarkan tetap berada di baris paling atas README; ubah `title` sesuai nama produk data tim.
+# Kios Piksel — Dashboard Penjualan Online Retail II
 
-# Tugas 2: Data Product — Dashboard Analitik Interaktif
+Tim HaMaDi · Tugas 2 Analisis Big Data
 
-Template repositori tim untuk **Tugas 2** mata kuliah **Analisis Big Data** (S1 Teknik Informatika / Sistem Informasi).
+Kios Piksel menampilkan pendapatan, transaksi, unit terjual, dan nilai rata-rata pesanan dalam pound sterling. Pilih negara, produk, rentang tanggal, atau status untuk menelusuri penjualan. Kosongkan pilihan negara dan produk untuk melihat semuanya.
+
+## Menjalankan aplikasi
+
+Ekstrak seluruh proyek, termasuk folder `assets`, `src`, dan `.streamlit`. Buka terminal di folder yang memuat `app.py`. Jalankan kedua perintah ini pada penggunaan pertama.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+Untuk penggunaan berikutnya cukup jalankan perintah kedua. Buka [localhost pada port 8501](http://localhost:8501) jika browser belum terbuka. Apabila port sudah terpakai, tambahkan `--server.port 8502` pada perintah kedua.
+
+**Data demo** menandai 24.000 baris sintetis bawaan. Untuk menggunakan data sendiri, letakkan Parquet yang telah dibersihkan di `data/processed/online_retail_clean.parquet` lalu pilih **Muat ulang data**. Aplikasi juga menerima lokasi file dari variabel lingkungan `DATA_PATH`. Skema kolom dijelaskan pada bagian dataset di bawah.
+
+## Membaca tampilan
+
+- **Ringkasan** menampilkan tren dan lima produk dengan pendapatan tertinggi. Garis biru mengikuti sumbu kiri dalam GBP, sedangkan batang hijau mengikuti sumbu kanan untuk jumlah transaksi. Geser pemilih waktu di bawah grafik untuk memperbesar bagian tertentu. Filter tanggal di panel kiri berlaku untuk seluruh tab.
+- **Produk** mengurutkan produk berdasarkan pendapatan. Grafik sebaran memakai baris terbaru dari tabel transaksi. Arahkan kursor ke sebuah batang untuk membaca nama lengkap dan kode produk.
+- **Negara & pelanggan** menampilkan kontribusi negara dan pelanggan berpendapatan tertinggi yang memiliki ID. Ukuran lingkaran menunjukkan volume unit.
+- **Detail transaksi** memuat indikator kualitas untuk semua status pada rentang, negara, dan produk terpilih. Tabel dan CSV mengikuti filter status serta batas baris yang sama.
+
+Gunakan **Atur ulang filter** untuk kembali ke tampilan awal. **Muat ulang data** menyegarkan cache kueri. Di HP, buka panel filter melalui tombol panah di kiri atas.
+
+## Memasang di repositori yang sudah ada
+
+Salin isi folder ini ke akar proyek dengan tetap menyimpan folder `.git` dan dataset lokal. Pastikan `.streamlit/config.toml`, seluruh `assets/`, dan kedua modul `src/kios_ui.py` dan `src/kios_charts.py` ikut masuk. Huruf Jersey 10 dan Nunito Sans dimuat secara lokal. Lisensinya ada di `assets/fonts/`.
+
+Untuk menjalankan pengujian gunakan `python -m pytest -q`. Tampilan ini diuji dengan Python 3.12, Streamlit 1.69.0 dan Plotly 7.2.0.
 
 ---
 
@@ -99,13 +127,6 @@ Identitas lengkap (nama, NIM, akun GitHub) dicantumkan di [`identitas.md`](ident
 
 ## Prasyarat dan Menjalankan Dashboard Secara Lokal
 
-### 1. Menjalankan Langsung dengan Python (Lokal)
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
-Akses dashboard di browser melalui: `http://localhost:8501`
-
 ### Dataset yang Digunakan Dashboard
 
 Letakkan Parquet hasil preprocessing di `data/processed/online_retail_clean.parquet`, atau tetapkan variabel lingkungan `DATA_PATH` ke lokasi file tersebut. File harus memiliki kolom `invoice`, `stock_code`, `description`, `quantity`, `invoice_date`, `price`, `customer_id`, dan `country`.
@@ -119,7 +140,7 @@ Jika Parquet produksi belum tersedia, aplikasi otomatis membuat **data demo sint
 - Visualisasi Plotly untuk tren pendapatan, performa produk, distribusi transaksi, kontribusi negara, dan pelanggan bernilai tinggi.
 - Tabel detail transaksi, indikator kualitas data, tombol refresh cache, serta unduhan CSV hasil filter.
 
-### 2. Menjalankan di Lingkungan Docker
+### Menjalankan di Lingkungan Docker
 ```bash
 docker build -t bigdata-dashboard .
 docker run -p 8501:8501 bigdata-dashboard
@@ -131,6 +152,8 @@ docker run -p 8501:8501 bigdata-dashboard
 
 ```text
 .
+├── .streamlit/config.toml       # Tema dasar Streamlit
+├── assets/                     # CSS, ikon piksel dan font lokal
 ├── .github/
 │   └── workflows/
 │       └── lint_check.yml       # Pemeriksaan otomatis GitHub Actions
@@ -139,6 +162,8 @@ docker run -p 8501:8501 bigdata-dashboard
 ├── docs/
 │   └── architecture.md          # Dokumen Pitch & Arsitektur Data Product (Phase 1)
 ├── src/
+│   ├── kios_ui.py              # Judul, indikator, peringkat dan gaya
+│   ├── kios_charts.py          # Grafik interaktif dan ringkasan periode
 │   └── queries.py               # Modul kueri DuckDB dan transformasi Polars
 ├── app.py                       # Skrip utama aplikasi Streamlit
 ├── Dockerfile                   # Konfigurasi container
