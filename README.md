@@ -84,9 +84,9 @@ Identitas lengkap (nama, NIM, akun GitHub) dicantumkan di [`identitas.md`](ident
 
 | No | Nama | Peran / Kontribusi Utama |
 |:--:|------|--------------------------|
-| 1 | [Nama Mahasiswa 1] | Lead Architect / Data Pipeline |
-| 2 | [Nama Mahasiswa 2] | Backend Query / DuckDB Engine |
-| 3 | [Nama Mahasiswa 3] | Frontend Streamlit / Visualisasi |
+| 1 | [Luqmanul Hakim] | Lead Architect / Data Pipeline |
+| 2 | [Marcellio Maulana Cholik] | Backend Query / DuckDB Engine |
+| 3 | [Dino Ibnu Zein] | Frontend Streamlit / Visualisasi |
 
 ---
 
